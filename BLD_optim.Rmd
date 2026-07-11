@@ -1,0 +1,833 @@
+---
+title: "BLD"
+author: "Toyin Elijah Faniyi"
+date: "2026-07-05"
+output: word_document
+---
+
+```{r}
+############################################################
+## Beta Lindley Distribution (BLD)
+############################################################
+
+
+
+############################################################
+## 1. Probability Density Function (PDF)
+############################################################
+
+dBLD <- function(x,
+                 delta,
+                 eta1,
+                 eta2,
+                 log = FALSE){
+
+    ## Parameter checks
+    if(delta <= 0)
+        stop("delta must be positive.")
+
+    if(eta1 <= 0)
+        stop("eta1 must be positive.")
+
+    if(eta2 <= 0)
+        stop("eta2 must be positive.")
+
+
+    ########################################################
+    ## Lindley PDF
+    ########################################################
+
+    g <- (delta^2/(1+delta))*
+         (1+x)*
+         exp(-delta*x)
+
+
+    ########################################################
+    ## Lindley CDF
+    ########################################################
+
+    G <- 1 -
+         (1 + delta*x/(1+delta))*
+         exp(-delta*x)
+
+
+    ########################################################
+    ## Numerical safeguard
+    ########################################################
+
+    G <- pmin(pmax(G,
+                   .Machine$double.eps),
+              1-.Machine$double.eps)
+
+
+    ########################################################
+    ## Beta Lindley PDF
+    ########################################################
+
+    pdf <- g*
+           G^(eta1-1)*
+           (1-G)^(eta2-1)/
+           beta(eta1,
+                eta2)
+
+
+    pdf[pdf<=0] <- .Machine$double.xmin
+
+
+    if(log)
+        return(log(pdf))
+
+    return(pdf)
+
+}
+
+
+
+############################################################
+## 2. Cumulative Distribution Function (CDF)
+############################################################
+
+pBLD <- function(x,
+                 delta,
+                 eta1,
+                 eta2){
+
+    if(delta<=0)
+        stop("delta must be positive.")
+
+    if(eta1<=0)
+        stop("eta1 must be positive.")
+
+    if(eta2<=0)
+        stop("eta2 must be positive.")
+
+
+    G <- 1 -
+         (1 + delta*x/(1+delta))*
+         exp(-delta*x)
+
+
+    G <- pmin(pmax(G,
+                   .Machine$double.eps),
+              1-.Machine$double.eps)
+
+
+    F <- pbeta(G,
+               shape1 = eta1,
+               shape2 = eta2)
+
+    return(F)
+
+}
+
+
+
+############################################################
+## 3. Numerical Verification I
+## Integral Check
+############################################################
+
+cat("\n====================================\n")
+cat("NUMERICAL VERIFICATION I\n")
+cat("Integral Check\n")
+cat("====================================\n")
+
+Integral.Check <-
+
+integrate(
+
+function(z)
+
+dBLD(z,
+     delta=1,
+     eta1=2,
+     eta2=3),
+
+lower=0,
+
+upper=Inf
+
+)
+
+print(Integral.Check)
+
+
+
+############################################################
+## 4. Numerical Verification II
+## Derivative Check
+############################################################
+
+cat("\n====================================\n")
+cat("NUMERICAL VERIFICATION II\n")
+cat("Derivative Check\n")
+cat("====================================\n")
+
+h <- 1e-6
+
+z <- seq(0.1,
+         5,
+         by=.1)
+
+left <- (pBLD(z+h,
+              1,
+              2,
+              3)
+
+-
+
+pBLD(z-h,
+     1,
+     2,
+     3))/(2*h)
+
+right <- dBLD(z,
+              1,
+              2,
+              3)
+
+Derivative.Error <- max(abs(left-right))
+
+cat("Maximum Absolute Error =",
+    Derivative.Error,
+    "\n")
+
+
+
+############################################################
+## 5. Distribution Behaviour Check
+############################################################
+
+cat("\n====================================\n")
+cat("DISTRIBUTION BEHAVIOUR CHECK\n")
+cat("====================================\n")
+
+cat("Minimum CDF =",
+    min(pBLD(z,
+             1,
+             2,
+             3)),
+    "\n")
+
+cat("Maximum CDF =",
+    max(pBLD(z,
+             1,
+             2,
+             3)),
+    "\n")
+
+cat("Minimum PDF =",
+    min(dBLD(z,
+             1,
+             2,
+             3)),
+    "\n")
+
+cat("Maximum PDF =",
+    max(dBLD(z,
+             1,
+             2,
+             3)),
+    "\n")
+
+
+
+############################################################
+## 6. Model Verification Summary
+############################################################
+
+cat("\n====================================\n")
+cat("MODEL VERIFICATION SUMMARY\n")
+cat("====================================\n")
+
+if(abs(Integral.Check$value-1)<1e-6){
+
+    cat("[PASS] PDF integrates to one.\n")
+
+}else{
+
+    cat("[FAIL] PDF does not integrate to one.\n")
+
+}
+
+if(Derivative.Error<1e-6){
+
+    cat("[PASS] Numerical derivative verified.\n")
+
+}else{
+
+    cat("[FAIL] Numerical derivative failed.\n")
+
+}
+
+if(min(dBLD(z,
+            1,
+            2,
+            3))>0){
+
+    cat("[PASS] PDF is positive.\n")
+
+}else{
+
+    cat("[FAIL] PDF contains negative values.\n")
+
+}
+
+if(min(diff(pBLD(z,
+                 1,
+                 2,
+                 3)))>0){
+
+    cat("[PASS] CDF is monotone increasing.\n")
+
+}else{
+
+    cat("[FAIL] CDF is not monotone.\n")
+
+}
+
+cat("\nProceeding to Maximum Likelihood Estimation.\n")
+```
+
+
+
+
+```{r}
+############################################################
+## 7. Negative Log-Likelihood
+############################################################
+
+nll.BLD <- function(par,
+                    data){
+
+    delta <- par["delta"]
+    eta1  <- par["eta1"]
+    eta2  <- par["eta2"]
+
+    ########################################################
+    ## Parameter Space
+    ########################################################
+
+    if(delta <= 0)
+        return(1e10)
+
+    if(eta1 <= 0)
+        return(1e10)
+
+    if(eta2 <= 0)
+        return(1e10)
+
+    ########################################################
+    ## Density
+    ########################################################
+
+    f <- dBLD(data,
+              delta = delta,
+              eta1  = eta1,
+              eta2  = eta2)
+
+    ########################################################
+    ## Numerical Checks
+    ########################################################
+
+    if(any(!is.finite(f)))
+        return(1e10)
+
+    if(any(f <= 0))
+        return(1e10)
+
+    ########################################################
+    ## Negative Log-Likelihood
+    ########################################################
+
+    return(-sum(log(f)))
+
+}
+
+
+
+############################################################
+## 8. Starting Values
+############################################################
+
+start <- c(delta = 1,
+           eta1 = 1,
+           eta2 = 1)
+
+
+
+############################################################
+## 9. Maximum Likelihood Estimation
+############################################################
+
+fit <- optim(
+
+    par = start,
+
+    fn = nll.BLD,
+
+    data = x,
+
+    method = "L-BFGS-B",
+
+    lower = c(1e-6,
+              1e-6,
+              1e-6),
+
+    upper = c(20,
+              20,
+              20),
+
+    hessian = TRUE
+
+)
+
+
+
+############################################################
+## 10. Optimization Information
+############################################################
+
+cat("\n====================================\n")
+cat("OPTIMIZATION INFORMATION\n")
+cat("====================================\n")
+
+cat("Function Evaluations :",
+    fit$counts[1], "\n")
+
+cat("Gradient Evaluations :",
+    fit$counts[2], "\n")
+
+cat("Convergence Code     :",
+    fit$convergence, "\n")
+
+
+
+############################################################
+## 11. Convergence Check
+############################################################
+
+cat("\n====================================\n")
+cat("CONVERGENCE CHECK\n")
+cat("====================================\n")
+
+if(fit$convergence == 0){
+
+    cat("[PASS] Optimization converged successfully.\n")
+
+}else{
+
+    cat("[FAIL] Optimization failed.\n")
+
+    cat("Convergence Code :", fit$convergence, "\n")
+
+}
+
+
+
+############################################################
+## 12. Verify Log-Likelihood
+############################################################
+
+cat("\n====================================\n")
+cat("LOG-LIKELIHOOD VERIFICATION\n")
+cat("====================================\n")
+
+cat("Optim Value      :",
+    fit$value, "\n")
+
+cat("Recomputed Value :",
+    nll.BLD(fit$par,
+            x), "\n")
+
+
+
+############################################################
+## 13. Density Check
+############################################################
+
+cat("\n====================================\n")
+cat("DENSITY CHECK\n")
+cat("====================================\n")
+
+dens <- dBLD(x,
+             delta = fit$par["delta"],
+             eta1  = fit$par["eta1"],
+             eta2  = fit$par["eta2"])
+
+cat("Minimum Density :",
+    min(dens), "\n")
+
+cat("Maximum Density :",
+    max(dens), "\n")
+
+
+
+############################################################
+## 14. Hessian Check
+############################################################
+
+cat("\n====================================\n")
+cat("HESSIAN CHECK\n")
+cat("====================================\n")
+
+vcov <- tryCatch(
+
+    solve(fit$hessian),
+
+    error = function(e){
+
+        cat("[FAIL] Hessian is singular.\n")
+
+        matrix(NA,
+               nrow = length(fit$par),
+               ncol = length(fit$par))
+
+    }
+
+)
+
+if(all(!is.na(vcov))){
+
+    cat("[PASS] Hessian successfully inverted.\n")
+
+}
+
+
+
+############################################################
+## 15. Variance-Covariance Matrix
+############################################################
+
+cat("\n====================================\n")
+cat("VARIANCE-COVARIANCE MATRIX\n")
+cat("====================================\n")
+
+rownames(vcov) <- names(fit$par)
+colnames(vcov) <- names(fit$par)
+
+print(vcov)
+
+
+
+############################################################
+## 16. Estimation Summary
+############################################################
+
+cat("\n====================================\n")
+cat("ESTIMATION SUMMARY\n")
+cat("====================================\n")
+
+for(i in seq_along(fit$par)){
+
+    cat(names(fit$par)[i],
+        "=",
+        fit$par[i],
+        "\n")
+
+}
+
+cat("\nNegative Log-Likelihood =",
+    fit$value, "\n")
+
+cat("\nProceeding to Statistical Inference...\n")
+
+############################################################
+## 17. Standard Errors
+############################################################
+
+SE <- sqrt(diag(vcov))
+
+cat("\n====================================\n")
+cat("STANDARD ERRORS\n")
+cat("====================================\n")
+
+print(SE)
+
+
+
+############################################################
+## 18. Wald Statistics
+############################################################
+
+z.value <- fit$par / SE
+
+Wald <- z.value^2
+
+p.value <- 2*(1 - pnorm(abs(z.value)))
+
+cat("\n====================================\n")
+cat("WALD TEST\n")
+cat("====================================\n")
+
+Wald.Table <- data.frame(
+
+    Parameter = names(fit$par),
+
+    Estimate = fit$par,
+
+    Std.Error = SE,
+
+    Wald = Wald,
+
+    p.value = p.value
+
+)
+
+print(Wald.Table,
+      digits = 6)
+
+
+
+############################################################
+## 19. Confidence Intervals
+############################################################
+
+Lower95 <- fit$par -
+           qnorm(0.975)*SE
+
+Upper95 <- fit$par +
+           qnorm(0.975)*SE
+
+
+
+############################################################
+## 20. Parameter Estimates
+############################################################
+
+Results <- data.frame(
+
+    Parameter = names(fit$par),
+
+    Estimate = fit$par,
+
+    Std.Error = SE,
+
+    Wald = Wald,
+
+    p.value = p.value,
+
+    Lower95 = Lower95,
+
+    Upper95 = Upper95
+
+)
+
+cat("\n==============================\n")
+cat("Parameter Estimates\n")
+cat("==============================\n")
+
+print(Results,
+      digits = 6)
+
+
+
+############################################################
+## 21. Information Criteria
+############################################################
+
+logLik <- -fit$value
+
+k <- length(fit$par)
+
+n <- length(x)
+
+AIC <- -2*logLik +
+       2*k
+
+AICc <- AIC +
+        (2*k*(k+1))/
+        (n-k-1)
+
+BIC <- -2*logLik +
+       k*log(n)
+
+HQIC <- -2*logLik +
+        2*k*log(log(n))
+
+CAIC <- -2*logLik +
+        k*(log(n)+1)
+
+IC <- data.frame(
+
+    Statistic = c("LogLik",
+                  "AIC",
+                  "AICc",
+                  "BIC",
+                  "HQIC",
+                  "CAIC"),
+
+    Value = c(logLik,
+              AIC,
+              AICc,
+              BIC,
+              HQIC,
+              CAIC)
+
+)
+
+cat("\n==============================\n")
+cat("Model Selection Criteria\n")
+cat("==============================\n")
+
+print(IC,
+      digits = 6)
+
+
+
+############################################################
+## 22. Goodness-of-Fit Statistics
+############################################################
+
+library(goftest)
+
+KS <- ks.test(
+
+    x,
+
+    function(z)
+
+        pBLD(z,
+
+             delta = fit$par["delta"],
+
+             eta1 = fit$par["eta1"],
+
+             eta2 = fit$par["eta2"])
+
+)
+
+AD <- ad.test(
+
+    x,
+
+    null = function(z)
+
+        pBLD(z,
+
+             delta = fit$par["delta"],
+
+             eta1 = fit$par["eta1"],
+
+             eta2 = fit$par["eta2"])
+
+)
+
+CvM <- cvm.test(
+
+    x,
+
+    null = function(z)
+
+        pBLD(z,
+
+             delta = fit$par["delta"],
+
+             eta1 = fit$par["eta1"],
+
+             eta2 = fit$par["eta2"])
+
+)
+
+GOF <- data.frame(
+
+    Statistic = c("KS",
+                  "KS p-value",
+                  "AD",
+                  "AD p-value",
+                  "CvM",
+                  "CvM p-value"),
+
+    Value = c(KS$statistic,
+              KS$p.value,
+              AD$statistic,
+              AD$p.value,
+              CvM$statistic,
+              CvM$p.value)
+
+)
+
+cat("\n====================================\n")
+cat("Goodness-of-Fit Statistics\n")
+cat("====================================\n")
+
+print(GOF,
+      digits = 6)
+
+
+
+############################################################
+## 23. Likelihood Diagnostics
+############################################################
+
+cat("\n====================================\n")
+cat("LIKELIHOOD DIAGNOSTICS\n")
+cat("====================================\n")
+
+cat("Function Evaluations :",
+    fit$counts[1], "\n")
+
+cat("Gradient Evaluations :",
+    fit$counts[2], "\n")
+
+cat("Convergence Code     :",
+    fit$convergence, "\n")
+
+Eigen <- eigen(fit$hessian)$values
+
+cat("Minimum Eigenvalue   :",
+    min(Eigen), "\n")
+
+cat("Maximum Eigenvalue   :",
+    max(Eigen), "\n")
+
+if(min(Eigen) > 0){
+
+    cat("[PASS] Hessian is positive definite.\n")
+
+}else{
+
+    cat("[WARNING] Hessian is not positive definite.\n")
+
+}
+
+
+
+############################################################
+## 24. Final Model Summary
+############################################################
+
+cat("\n====================================\n")
+cat("FINAL MODEL SUMMARY\n")
+cat("====================================\n")
+
+cat("Distribution : Beta Lindley Distribution (BLD)\n")
+
+cat("Number of Parameters :", k, "\n")
+
+cat("Sample Size :", n, "\n")
+
+cat("Log-Likelihood :", logLik, "\n")
+
+cat("AIC :", AIC, "\n")
+
+cat("AICc :", AICc, "\n")
+
+cat("BIC :", BIC, "\n")
+
+cat("HQIC :", HQIC, "\n")
+
+cat("CAIC :", CAIC, "\n")
+
+cat("\nEstimated Parameters\n")
+
+print(Results,
+      digits = 6)
+
+cat("\nGoodness-of-Fit Statistics\n")
+
+print(GOF,
+      digits = 6)
+
+cat("\nModel fitting completed successfully.\n")
+```

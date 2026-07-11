@@ -1,0 +1,220 @@
+---
+title: "Lindley"
+author: "Toyin Elijah Faniyi"
+date: "2026-07-05"
+output: word_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+
+```{r}
+###############################################################
+## Lindley Distribution
+## Maximum Likelihood Estimation
+###############################################################
+
+###############################################################
+## Lindley PDF
+###############################################################
+
+dLindley <- function(x, delta, log = FALSE){
+
+    if(delta <= 0)
+        stop("delta must be positive.")
+
+    pdf <- (delta^2/(1 + delta)) *
+           (1 + x) *
+           exp(-delta*x)
+
+    if(log)
+        return(log(pdf))
+
+    pdf
+}
+
+###############################################################
+## Lindley CDF
+###############################################################
+
+pLindley <- function(x, delta){
+
+    if(delta <= 0)
+        stop("delta must be positive.")
+
+    1 - (1 + delta*x/(1 + delta)) *
+        exp(-delta*x)
+}
+
+###############################################################
+## Negative Log-Likelihood
+###############################################################
+
+nll.Lindley <- function(par, data){
+
+    delta <- par
+
+    if(delta <= 0)
+        return(1e10)
+
+    f <- dLindley(data, delta)
+
+    if(any(!is.finite(f)))
+        return(1e10)
+
+    if(any(f <= 0))
+        return(1e10)
+
+    -sum(log(f))
+}
+
+###############################################################
+## Optimization
+###############################################################
+
+fit.L <- optim(
+    par = 1,
+    fn = nll.Lindley,
+    data = x,
+    method = "L-BFGS-B",
+    lower = 1e-6,
+    upper = 20,
+    hessian = TRUE
+)
+
+###############################################################
+## Estimates
+###############################################################
+
+delta.L <- fit.L$par
+
+logLik.L <- -fit.L$value
+
+AIC.L  <- -2*logLik.L + 2
+
+AICc.L <- AIC.L +
+          (2*1*(1+1))/(length(x)-1-1)
+
+BIC.L  <- -2*logLik.L +
+          log(length(x))
+
+HQIC.L <- -2*logLik.L +
+          2*log(log(length(x)))
+
+CAIC.L <- -2*logLik.L +
+          log(length(x)) + 1
+
+###############################################################
+## Standard Error
+###############################################################
+
+vcov.L <- solve(fit.L$hessian)
+
+SE.L <- sqrt(diag(vcov.L))
+
+Wald.L <- (delta.L/SE.L)^2
+
+p.L <- 2*(1-pnorm(abs(delta.L/SE.L)))
+
+CI.L <- delta.L +
+        c(-1,1)*qnorm(0.975)*SE.L
+
+###############################################################
+## Results
+###############################################################
+
+Results.L <- data.frame(
+
+Parameter="delta",
+
+Estimate=delta.L,
+
+Std.Error=SE.L,
+
+Wald=Wald.L,
+
+p.value=p.L,
+
+Lower95=CI.L[1],
+
+Upper95=CI.L[2]
+
+)
+
+print(Results.L)
+
+###############################################################
+## Information Criteria
+###############################################################
+
+IC.L <- data.frame(
+
+Statistic=c("LogLik",
+            "AIC",
+            "AICc",
+            "BIC",
+            "HQIC",
+            "CAIC"),
+
+Value=c(logLik.L,
+        AIC.L,
+        AICc.L,
+        BIC.L,
+        HQIC.L,
+        CAIC.L)
+
+)
+
+print(IC.L)
+```
+
+
+Gof for Lindley
+```{r}
+###############################################################
+## Goodness-of-Fit
+###############################################################
+
+library(goftest)
+
+KS.L <- ks.test(
+    x,
+    function(z)
+        pLindley(z, delta.L)
+)
+
+AD.L <- ad.test(
+    x,
+    null=function(z)
+        pLindley(z, delta.L)
+)
+
+CvM.L <- cvm.test(
+    x,
+    null=function(z)
+        pLindley(z, delta.L)
+)
+
+GOF.L <- data.frame(
+
+Statistic=c("KS",
+            "KS p-value",
+            "AD",
+            "AD p-value",
+            "CvM",
+            "CvM p-value"),
+
+Value=c(KS.L$statistic,
+        KS.L$p.value,
+        AD.L$statistic,
+        AD.L$p.value,
+        CvM.L$statistic,
+        CvM.L$p.value)
+
+)
+
+print(GOF.L)
+```
